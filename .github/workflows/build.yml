@@ -128,7 +128,7 @@ jobs:
           path: .cache/cache.tar.gz
       - name: Cleanup
         continue-on-error: true
-        uses: BtbN/delete-untagged-ghcr-action@main
+        uses: BtbN/delete-untagged-ghcr-action@79f27c09227ba426d0588966adef0717f8dd0424 # pinned from main
         with:
           token: ${{ github.token }}
           package_name: ${{ steps.imagename.outputs.rawname }}
@@ -205,7 +205,7 @@ jobs:
             BASE_TAG_SUFFIX=${{ matrix.tag_suffix || '' }}
       - name: Cleanup
         continue-on-error: true
-        uses: BtbN/delete-untagged-ghcr-action@main
+        uses: BtbN/delete-untagged-ghcr-action@79f27c09227ba426d0588966adef0717f8dd0424 # pinned from main
         with:
           token: ${{ github.token }}
           package_name: ${{ steps.imagename.outputs.rawname }}
@@ -307,7 +307,7 @@ jobs:
           cache-from: type=registry,ref=${{ steps.imagename.outputs.name }}:cache${{ matrix.tag_suffix || '' }}
       - name: Cleanup
         continue-on-error: true
-        uses: BtbN/delete-untagged-ghcr-action@main
+        uses: BtbN/delete-untagged-ghcr-action@79f27c09227ba426d0588966adef0717f8dd0424 # pinned from main
         with:
           token: ${{ github.token }}
           package_name: ${{ steps.imagename.outputs.rawname }}

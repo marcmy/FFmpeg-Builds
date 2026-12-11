@@ -46,6 +46,7 @@ jobs:
   sync:
     permissions:
       contents: write
+      pull-requests: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -88,61 +89,12 @@ jobs:
             git checkout "$original_head" -- .github/workflows
           fi
 
-          # Keep Git's non-conflicting merge result. Inside any remaining text
-          # conflict hunk, prefer the fork side only. For binary or delete/modify
-          # conflicts, conservatively preserve the fork side.
-          while IFS= read -r -d '' path; do
-            ours=0
-            theirs=0
-            if git cat-file -e ":2:$path" 2>/dev/null; then
-              ours=1
-            fi
-            if git cat-file -e ":3:$path" 2>/dev/null; then
-              theirs=1
-            fi
-
-            if [[ "$ours" -eq 1 && "$theirs" -eq 1 ]]; then
-              is_binary=0
-              if git show ":2:$path" | python3 -c 'import sys; raise SystemExit(0 if b"\\0" in sys.stdin.buffer.read() else 1)'; then
-                is_binary=1
-              fi
-              if [[ "$is_binary" -eq 0 ]] && git show ":3:$path" | python3 -c 'import sys; raise SystemExit(0 if b"\\0" in sys.stdin.buffer.read() else 1)'; then
-                is_binary=1
-              fi
-
-              if [[ "$is_binary" -eq 1 ]]; then
-                echo "Binary conflict; preserving fork file: $path"
-                git checkout --ours -- "$path"
-                git add -- "$path"
-                continue
-              fi
-
-              git checkout --conflict=merge -- "$path"
-              tmp="$(mktemp)"
-              awk '
-                /^<<<<<<< / { in_conflict=1; keep=1; found=1; next }
-                in_conflict && /^=======$/ { keep=0; next }
-                in_conflict && /^>>>>>>> / { in_conflict=0; keep=1; next }
-                !in_conflict || keep { print }
-                END { if (!found) exit 2 }
-              ' "$path" > "$tmp"
-              mv "$tmp" "$path"
-              git add -- "$path"
-            elif [[ "$ours" -eq 1 ]]; then
-              echo "Delete/modify conflict; preserving fork file: $path"
-              git checkout --ours -- "$path"
-              git add -- "$path"
-            else
-              echo "Fork deleted conflicted path; preserving fork deletion: $path"
-              git rm -f --ignore-unmatch -- "$path"
-            fi
-          done < <(git diff --name-only --diff-filter=U -z)
-
           unresolved="$(git diff --name-only --diff-filter=U)"
           if [[ -n "$unresolved" ]]; then
-            echo "::error::Unresolved merge conflicts remain:"
+            echo "::notice::Upstream merge conflicts require review."
             printf '%s\n' "$unresolved"
-            exit 1
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
           if [[ "$merge_status" -ne 0 ]] && ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
@@ -154,6 +106,20 @@ jobs:
           git push origin HEAD:refs/heads/master
           echo "published_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "Merged upstream $upstream_sha."
+
+      - name: Open upstream conflict pull request
+        if: steps.merge.outputs.conflict == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORK_BRANCH: master
+          UPSTREAM_REF: upstream/master
+          UPSTREAM_NAME: BtbN/FFmpeg-Builds@master
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:.github/scripts/create-upstream-conflict-pr.sh" > "$RUNNER_TEMP/create-upstream-conflict-pr.sh"
+          bash "$RUNNER_TEMP/create-upstream-conflict-pr.sh"
 
   audit-synced-workflows:
     name: Audit synced GitHub Actions

@@ -45,6 +45,7 @@ jobs:
 
   sync:
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     runs-on: ubuntu-24.04
@@ -109,6 +110,26 @@ jobs:
           git push origin HEAD:refs/heads/master
           echo "published_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "Merged upstream $upstream_sha."
+
+      - name: Dispatch post-sync checks
+        if: steps.merge.outputs.published_sha != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const workflows = [{"workflow_id":"supply-chain-audit.yml"},{"workflow_id":"build-win64-marc-shared-image.yml"}];
+            const results = await Promise.allSettled(workflows.map(workflow =>
+              github.rest.actions.createWorkflowDispatch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: 'master',
+                ...workflow
+              })
+            ));
+            const failed = results.flatMap((result, index) =>
+              result.status === 'rejected' ? [`${workflows[index].workflow_id}: ${result.reason}`] : []
+            );
+            if (failed.length) core.setFailed(failed.join('; '));
 
       - name: Open upstream conflict pull request
         if: steps.merge.outputs.conflict == 'true'

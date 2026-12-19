@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - .github/workflows/pr-win64-marc-shared.yml
+      - .github/buildkit.toml
       - .github/marc-shared-required-features.json
       - .github/scripts/test-marc-shared-release.ps1
       - addins/**
